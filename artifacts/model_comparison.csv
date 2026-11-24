@@ -1,0 +1,14 @@
+Metric,Baseline_CNN,EfficientNet_B0
+Architecture,Simple_CNN_Conv32_Conv64_Conv128_Dense128_Dropout0.3,EfficientNetB0_GAP_Dropout0.3_Dense38
+Parameters,12943334,4098249
+Training_Time_Seconds,5024.84,5946.29
+Training_Time_Minutes,83.75,99.10
+Test_Samples,8147,8147
+Test_Loss,0.4088,0.1382
+Test_Accuracy,0.8707,0.9569
+Macro_Precision,0.8569,0.9555
+Macro_Recall,0.8205,0.9410
+Macro_F1,0.8261,0.9460
+Weighted_Precision,0.8793,0.9594
+Weighted_Recall,0.8707,0.9569
+Weighted_F1,0.8687,0.9565

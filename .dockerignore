@@ -1,0 +1,78 @@
+# ==============================================================================
+# PlantDx Docker Build Ignore Configuration
+# Prevents sensitive files, massive datasets, local databases, and temporary caches
+# from leaking into Docker build contexts or container image layers.
+# ==============================================================================
+
+# Version Control & IDEs
+.git
+.gitignore
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Virtual Environments & Python Caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+.keras_cache/
+.matplotlib_cache/
+
+# Node & Frontend Build Caches
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+npm-debug.log*
+yarn-debug.log*
+
+# Environment and Secrets (CRITICAL)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# Local SQLite Databases (CRITICAL: Never bake databases into images)
+*.db
+*.sqlite
+*.sqlite3
+plant_disease.db
+backend/plant_disease.db
+
+# Datasets and Large Data (Gigabytes of images)
+data/
+plantdoc_download/
+ml/data/
+
+# User Uploads and Ephemeral Output Heatmaps
+backend/uploads/*
+backend/outputs/*
+!backend/uploads/.gitkeep
+!backend/outputs/.gitkeep
+
+# Heavy Non-Production Model Artifacts & Evaluation Reports
+artifacts/baseline_cnn.keras
+artifacts/efficientnet_b0_stage1.keras
+artifacts/*.png
+artifacts/*.csv
+ml/models/
+ml/notebooks/
+experiments/
+
+# Temporary / Scratch Files
+scratch/
+tmp/
+*.log

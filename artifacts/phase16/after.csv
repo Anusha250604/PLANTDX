@@ -1,0 +1,20 @@
+category,operation,count,failed_count,cold_start_ms,mean_ms,median_ms,p50_ms,p95_ms,p99_ms,min_ms,max_ms,throughput_rps
+endpoint,Root (GET /),15,0,9.69,7.61,7.47,7.47,9.14,9.14,5.91,9.63,131.34
+endpoint,Health (GET /api/v1/health),15,0,10.93,9.65,9.19,9.19,12.33,12.33,6.34,13.36,103.6
+endpoint,Diseases Catalog (GET /api/v1/diseases),15,0,15.98,12.16,12.19,12.19,14.85,14.85,9.44,17.47,82.22
+endpoint,Disease Search (GET /api/v1/diseases/lookup/search?q=blight),15,0,17.12,11.81,11.9,11.9,14.17,14.17,7.89,15.06,84.7
+endpoint,Dashboard Stats (GET /api/v1/dashboard/stats),15,0,15.21,12.35,12.0,12.0,15.86,15.86,6.73,16.45,80.95
+endpoint,Prediction History (GET /api/v1/predictions?page=1&page_size=20),15,0,29.65,12.63,12.68,12.68,16.15,16.15,8.53,17.17,79.16
+endpoint,Prediction Detail (GET /api/v1/predictions/{id}),15,0,19.31,11.04,10.82,10.82,18.06,18.06,7.33,19.06,90.59
+endpoint,Prediction Image (GET /api/v1/predictions/{id}/image),15,0,13.36,14.25,13.67,13.67,21.02,21.02,8.35,22.48,70.19
+endpoint,Prediction Grad-CAM (GET /api/v1/predictions/{id}/gradcam),15,0,29.89,15.54,14.67,14.67,23.5,23.5,8.69,25.01,64.37
+endpoint,Full Prediction Pipeline (POST /api/v1/predict),15,0,1309.43,1343.29,1375.21,1375.21,1466.14,1466.14,1089.24,1549.75,0.74
+internal_stage,image_decode_and_validate,15,0,,2.08,1.67,1.67,2.58,2.58,1.31,5.88,481.19
+internal_stage,image_preprocessing,15,0,,2.14,1.71,1.71,3.58,3.58,1.28,6.18,468.16
+internal_stage,model_inference,15,0,,377.51,365.97,365.97,449.72,449.72,319.87,494.26,2.65
+internal_stage,gradcam_generation,15,0,,849.03,848.94,848.94,995.58,995.58,679.08,1073.94,1.18
+internal_stage,db_dashboard_stats_query,15,0,,1.51,1.21,1.21,2.47,2.47,1.13,2.49,663.39
+internal_stage,db_history_query,15,0,,1.26,1.04,1.04,1.86,1.86,1.0,3.38,796.23
+concurrency,concurrency_2,6,0,,13.73,13.56,11.18,16.47,16.47,10.88,16.77,72.83
+concurrency,concurrency_3,9,0,,21.48,20.8,20.8,31.22,31.22,13.82,31.38,46.55
+concurrency,concurrency_5,15,0,,40.41,37.82,37.82,61.73,61.73,24.45,62.51,24.74

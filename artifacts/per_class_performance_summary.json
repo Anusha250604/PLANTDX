@@ -1,0 +1,151 @@
+{
+    "classes_with_largest_positive_efficientnet_f1_difference": [
+        {
+            "class": "Apple___Cedar_apple_rust",
+            "baseline_f1": 0.5484,
+            "efficientnet_f1": 0.95,
+            "f1_difference": 0.4016,
+            "baseline_precision": 0.85,
+            "efficientnet_precision": 1.0,
+            "baseline_recall": 0.4048,
+            "efficientnet_recall": 0.9048,
+            "support": 42
+        },
+        {
+            "class": "Corn_(maize)___Northern_Leaf_Blight",
+            "baseline_f1": 0.5822,
+            "efficientnet_f1": 0.9356,
+            "f1_difference": 0.3534,
+            "baseline_precision": 0.9394,
+            "efficientnet_precision": 0.9324,
+            "baseline_recall": 0.4218,
+            "efficientnet_recall": 0.9388,
+            "support": 147
+        },
+        {
+            "class": "Potato___healthy",
+            "baseline_f1": 0.6667,
+            "efficientnet_f1": 0.9333,
+            "f1_difference": 0.2666,
+            "baseline_precision": 0.9231,
+            "efficientnet_precision": 0.9545,
+            "baseline_recall": 0.5217,
+            "efficientnet_recall": 0.913,
+            "support": 23
+        },
+        {
+            "class": "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot",
+            "baseline_f1": 0.6154,
+            "efficientnet_f1": 0.8758,
+            "f1_difference": 0.2604,
+            "baseline_precision": 0.4586,
+            "efficientnet_precision": 0.8816,
+            "baseline_recall": 0.9351,
+            "efficientnet_recall": 0.8701,
+            "support": 77
+        },
+        {
+            "class": "Grape___healthy",
+            "baseline_f1": 0.7455,
+            "efficientnet_f1": 0.9922,
+            "f1_difference": 0.2467,
+            "baseline_precision": 0.8913,
+            "efficientnet_precision": 0.9846,
+            "baseline_recall": 0.6406,
+            "efficientnet_recall": 1.0,
+            "support": 64
+        }
+    ],
+    "classes_with_smallest_or_negative_efficientnet_f1_difference": [
+        {
+            "class": "Squash___Powdery_mildew",
+            "baseline_f1": 0.9767,
+            "efficientnet_f1": 0.9982,
+            "f1_difference": 0.0215,
+            "baseline_precision": 0.9647,
+            "efficientnet_precision": 0.9964,
+            "baseline_recall": 0.9891,
+            "efficientnet_recall": 1.0,
+            "support": 276
+        },
+        {
+            "class": "Orange___Haunglongbing_(Citrus_greening)",
+            "baseline_f1": 0.981,
+            "efficientnet_f1": 0.997,
+            "f1_difference": 0.016,
+            "baseline_precision": 0.9938,
+            "efficientnet_precision": 0.9952,
+            "baseline_recall": 0.9685,
+            "efficientnet_recall": 0.9988,
+            "support": 826
+        },
+        {
+            "class": "Corn_(maize)___healthy",
+            "baseline_f1": 0.9972,
+            "efficientnet_f1": 1.0,
+            "f1_difference": 0.0028,
+            "baseline_precision": 0.9943,
+            "efficientnet_precision": 1.0,
+            "baseline_recall": 1.0,
+            "efficientnet_recall": 1.0,
+            "support": 175
+        },
+        {
+            "class": "Corn_(maize)___Common_rust_",
+            "baseline_f1": 0.9972,
+            "efficientnet_f1": 0.9944,
+            "f1_difference": -0.0028,
+            "baseline_precision": 0.9944,
+            "efficientnet_precision": 0.989,
+            "baseline_recall": 1.0,
+            "efficientnet_recall": 1.0,
+            "support": 179
+        },
+        {
+            "class": "Tomato___healthy",
+            "baseline_f1": 0.9004,
+            "efficientnet_f1": 0.8613,
+            "f1_difference": -0.0391,
+            "baseline_precision": 0.8561,
+            "efficientnet_precision": 0.7613,
+            "baseline_recall": 0.9496,
+            "efficientnet_recall": 0.9916,
+            "support": 238
+        }
+    ],
+    "macro_averages": {
+        "baseline_precision": 0.8569,
+        "efficientnet_precision": 0.9555,
+        "precision_difference": 0.0986,
+        "baseline_recall": 0.8205,
+        "efficientnet_recall": 0.941,
+        "recall_difference": 0.1205,
+        "baseline_f1": 0.8261,
+        "efficientnet_f1": 0.946,
+        "f1_difference": 0.1199
+    },
+    "weighted_averages": {
+        "baseline_precision": 0.8793,
+        "efficientnet_precision": 0.9594,
+        "precision_difference": 0.0801,
+        "baseline_recall": 0.8707,
+        "efficientnet_recall": 0.9569,
+        "recall_difference": 0.0862,
+        "baseline_f1": 0.8687,
+        "efficientnet_f1": 0.9565,
+        "f1_difference": 0.0878
+    },
+    "statistical_summary": {
+        "total_classes_evaluated": 38,
+        "classes_with_positive_f1_difference": 36,
+        "classes_with_negative_f1_difference": 2,
+        "classes_with_zero_f1_difference": 0
+    },
+    "statistical_notes": [
+        "Apple___Cedar_apple_rust exhibited the largest positive F1 difference (+0.4016), improving from 0.5484 to 0.9500.",
+        "Corn_(maize)___Northern_Leaf_Blight exhibited the second largest positive F1 difference (+0.3534), improving from 0.5822 to 0.9356.",
+        "Tomato___healthy showed a negative F1 difference (-0.0391), moving from 0.9004 to 0.8613 due to lower precision (0.7613 vs 0.8561).",
+        "Corn_(maize)___Common_rust_ showed a negligible F1 difference (-0.0028), moving from 0.9972 to 0.9944.",
+        "In 36 of 38 classes, EfficientNet-B0 achieved equal or higher F1 scores compared to Baseline CNN."
+    ]
+}

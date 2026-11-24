@@ -1,0 +1,40 @@
+{
+    "accuracy_difference_percentage_points": 8.62,
+    "macro_f1_difference_percentage_points": 11.99,
+    "weighted_f1_difference_percentage_points": 8.78,
+    "parameter_difference": -8845085,
+    "parameter_reduction_percentage": 68.34,
+    "training_time_difference_seconds": 921.45,
+    "training_time_difference_minutes": 15.36,
+    "baseline_cnn": {
+        "test_accuracy": 0.8707,
+        "macro_precision": 0.8569,
+        "macro_recall": 0.8205,
+        "macro_f1": 0.8261,
+        "weighted_precision": 0.8793,
+        "weighted_recall": 0.8707,
+        "weighted_f1": 0.8687,
+        "total_parameters": 12943334,
+        "training_time_seconds": 5024.84,
+        "test_samples": 8147
+    },
+    "efficientnet_b0": {
+        "test_accuracy": 0.9569,
+        "macro_precision": 0.9555,
+        "macro_recall": 0.941,
+        "macro_f1": 0.946,
+        "weighted_precision": 0.9594,
+        "weighted_recall": 0.9569,
+        "weighted_f1": 0.9565,
+        "total_parameters": 4098249,
+        "training_time_seconds": 5946.29,
+        "test_samples": 8147
+    },
+    "factual_statements": [
+        "EfficientNet-B0 achieved 8.62 percentage points higher test accuracy than the Baseline CNN on the same test set.",
+        "EfficientNet-B0 achieved 11.99 percentage points higher macro F1 score than the Baseline CNN on the same test set.",
+        "EfficientNet-B0 achieved 8.78 percentage points higher weighted F1 score than the Baseline CNN on the same test set.",
+        "EfficientNet-B0 has 8,845,085 fewer parameters than the Baseline CNN, representing a 68.34% parameter reduction.",
+        "EfficientNet-B0 required 921.45 additional seconds (15.36 minutes) of training time across its two-stage transfer learning procedure compared to the Baseline CNN."
+    ]
+}

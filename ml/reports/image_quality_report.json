@@ -1,0 +1,11 @@
+{
+    "total_checked": 1000,
+    "corrupted_images_count": 0,
+    "corrupted_images_paths": [],
+    "small_images_count": 0,
+    "small_images_paths": [],
+    "unusual_aspect_ratio_count": 0,
+    "unusual_aspect_ratio_paths": [],
+    "non_rgb_images_count": 0,
+    "non_rgb_images_paths": []
+}

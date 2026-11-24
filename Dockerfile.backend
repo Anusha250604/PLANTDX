@@ -1,0 +1,54 @@
+# ==============================================================================
+# PlantDx Backend Production Dockerfile
+# Multi-arch compatible, hardened, non-root user execution
+# ==============================================================================
+
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app \
+    APP_ENV=production \
+    DEBUG=false
+
+WORKDIR /app
+
+# Install minimal OS dependencies required for OpenCV headless and Pillow
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libgl1 \
+    libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create dedicated non-root application user and group
+RUN groupadd -g 1000 appuser && \
+    useradd -u 1000 -g appuser -s /bin/bash -m appuser
+
+# Install Python dependencies reproducibly
+COPY backend/requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r /app/requirements.txt
+
+# Copy application source code only
+COPY backend/app /app/app
+
+# Copy ONLY the required production model artifacts (avoids copying unused heavy baselines)
+COPY artifacts/efficientnet_b0.keras /app/artifacts/efficientnet_b0.keras
+COPY artifacts/class_names.json /app/artifacts/class_names.json
+COPY artifacts/efficientnet_b0_metadata.json /app/artifacts/efficientnet_b0_metadata.json
+
+# Create directories for persistent uploads, outputs, and database
+RUN mkdir -p /app/uploads /app/outputs /app/data && \
+    chown -R appuser:appuser /app
+
+# Switch to non-root execution
+USER appuser
+
+EXPOSE 8000
+
+# Health check verifying API readiness and model initialization
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+    CMD python -c "import urllib.request; resp = urllib.request.urlopen('http://localhost:8000/api/v1/health'); exit(0 if resp.getcode() == 200 else 1)" || exit 1
+
+# Start FastAPI application via production Uvicorn server (no hot reload)
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

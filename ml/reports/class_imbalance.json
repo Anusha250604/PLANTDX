@@ -1,0 +1,19 @@
+{
+    "largest_class": {
+        "name": "Orange___Haunglongbing_(Citrus_greening)",
+        "count": 5507
+    },
+    "smallest_class": {
+        "name": "Potato___healthy",
+        "count": 152
+    },
+    "imbalance_ratio_max_to_min": 36.23,
+    "mean_class_size": 1429.08,
+    "std_class_size": 1254.89,
+    "gini_coefficient": 0.4,
+    "recommendations": [
+        "Apply class weighting (sklearn.utils.class_weight) during loss calculation.",
+        "Employ targeted data augmentation for under-represented minor classes.",
+        "Consider Focal Loss or stratified mini-batch sampling."
+    ]
+}

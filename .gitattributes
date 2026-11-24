@@ -1,0 +1,9 @@
+# ==============================================================================
+# Git Large File Storage (LFS) Configuration
+# Tracks binary model weights to avoid Git repository bloat
+# ==============================================================================
+*.keras filter=lfs diff=lfs merge=lfs -text
+*.h5 filter=lfs diff=lfs merge=lfs -text
+*.pb filter=lfs diff=lfs merge=lfs -text
+*.onnx filter=lfs diff=lfs merge=lfs -text
+*.tflite filter=lfs diff=lfs merge=lfs -text

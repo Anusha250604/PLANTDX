@@ -1,0 +1,4 @@
+experiment_id,timestamp,model_name,dataset,image_size,batch_size,learning_rate,epochs,augmentation,accuracy,precision,recall,f1_score,training_time_sec,notes
+EXP_001_EFFICIENTNETB0,2026-10-02T05:46:05.037732+00:00,EfficientNetB0,PlantVillage_Sample,224,16,0.001,5,"horizontal_flip,rotation,zoom,translation,contrast",0.8333,0.9167,0.7778,0.7857,54.2,Verified 2-stage transfer learning baseline on CPU. 83.33% accuracy on held-out test split.
+EXP_BASELINE_CNN_20261002_201919,2026-10-02T14:49:19.670930+00:00,Baseline_Simple_CNN,PlantVillage_Splits,224,32,0.001,3,"flip,rotation,zoom,translation,contrast",0.8707,0.8569,0.8205,0.8261,5024.84,Phase 5 Baseline CNN on 39 classes (3 epochs completed)
+EXP_EFFICIENTNET_B0_20261002_231326,2026-10-02T17:43:26.878280+00:00,EfficientNetB0_TransferLearning,PlantVillage_Splits,224,32,0.001,3,"flip,rotation,zoom,translation,contrast",0.9569,0.9555,0.941,0.946,5946.29,Phase 6 EfficientNet-B0 on 38 classes (Stage 1 + Stage 2)

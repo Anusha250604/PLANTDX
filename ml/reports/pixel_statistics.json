@@ -1,0 +1,26 @@
+{
+    "sample_size_evaluated": 1000,
+    "total_pixels_calculated": 65536000,
+    "rgb_means_0_to_255": [
+        118.87,
+        124.41,
+        104.11
+    ],
+    "rgb_stds_0_to_255": [
+        50.79,
+        44.44,
+        55.32
+    ],
+    "rgb_means_normalized_0_to_1": [
+        0.4662,
+        0.4879,
+        0.4083
+    ],
+    "rgb_stds_normalized_0_to_1": [
+        0.1992,
+        0.1743,
+        0.2169
+    ],
+    "min_pixel_value": 0.0,
+    "max_pixel_value": 255.0
+}

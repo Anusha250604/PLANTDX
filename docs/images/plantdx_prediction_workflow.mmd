@@ -1,0 +1,52 @@
+sequenceDiagram
+    autonumber
+    actor User as 👤 User / Agronomist
+    participant UI as 🖥️ React Frontend (Diagnose.jsx)
+    participant API as ⚡ FastAPI Backend (/api/v1/predict)
+    participant Guard as 🛡️ Image Validator
+    participant Prep as 🔄 Preprocessing Pipeline
+    participant Model as 🧠 EfficientNet-B0 Model
+    participant XAI as 🔍 Grad-CAM Engine (top_conv)
+    participant DB as 🗄️ SQLite Database (SQLAlchemy)
+
+    User->>UI: Selects or drags foliar image (.jpg/.png/.webp)
+    UI->>UI: Client-side validation (file size < 10MB, extension whitelist)
+    UI->>API: POST /api/v1/predict (Multipart Form-Data)
+    
+    API->>Guard: Deep byte & MIME verification
+    alt Invalid format or corrupted payload
+        Guard-->>API: ValidationError (400 Bad Request)
+        API-->>UI: Error response JSON
+        UI-->>User: Displays alert: "Invalid image format"
+    else Image is valid
+        Guard->>API: Image verified & unique UUID assigned
+    end
+
+    API->>Prep: Raw image bytes
+    Prep->>Prep: Resize to 224x224, convert to RGB, apply EfficientNet normalization
+    Prep->>Model: Formatted input tensor (1, 224, 224, 3)
+
+    Model->>Model: Forward pass through 7 MBConv blocks & Dense(38)
+    Model->>API: Softmax probabilities vector (38 classes)
+
+    API->>API: Extract top predicted class, confidence %, and Top-3 candidates
+
+    API->>XAI: Compute visual explanation for predicted class
+    XAI->>Model: Backpropagate gradient of predicted class score to 'top_conv'
+    Model-->>XAI: Feature activations A^k (7x7x1280) & Gradients dY/dA
+    XAI->>XAI: Global average pool gradients -> weights alpha_k
+    XAI->>XAI: Linear combination + ReLU -> 7x7 Heatmap
+    XAI->>XAI: Bilinear upsample to 224x224 & apply OpenCV JET colormap
+    XAI->>XAI: Blend 45% heatmap + 55% original leaf (alpha = 0.45) -> Save overlay PNG
+    XAI-->>API: Grad-CAM overlay image URL (/api/v1/predictions/{id}/gradcam)
+
+    API->>DB: Query botanical guidance for predicted disease
+    DB-->>API: Symptoms, chemical treatments, organic prevention
+
+    API->>DB: Persist prediction record (UUID, class, confidence, metadata)
+    DB-->>API: Confirmation (saved with auto-increment ID)
+
+    API-->>UI: 200 OK Response (JSON with predicted_class, confidence, top_k, gradcam_url, disease_info)
+    UI->>UI: Render diagnosis panel, Top-3 ConfidenceBar, Side-by-Side/Slider Grad-CAM viewer
+    UI-->>User: Displays complete explainable diagnosis & agronomic advice
+

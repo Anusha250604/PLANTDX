@@ -1,0 +1,113 @@
+# ==============================================================================
+# PlantDx Master .gitignore Specification
+# Ensures secure, reproducible GitHub releases by excluding secrets, local
+# databases, multi-gigabyte datasets, ephemeral uploads, and bulky checkpoints.
+# ==============================================================================
+
+# Python & Virtual Environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node, Frontend & Build Artifacts
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+dist-ssr/
+*.local
+npm-debug.log*
+yarn-debug.log*
+
+# Environment & Secrets (CRITICAL: Never commit credentials)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# Databases & SQLite WAL/SHM Sidecar Files (CRITICAL: Never commit SQLite DBs)
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+plant_disease.db
+backend/plant_disease.db
+
+# Datasets and Large Data (Excluded from version control)
+data/raw/
+data/processed/
+data/splits/
+data/plantvillage/
+data/plantdoc/
+plantdoc_download/
+ml/data/raw/
+ml/data/processed/
+ml/data/splits/
+!data/**/.gitkeep
+!ml/data/**/.gitkeep
+
+# User Uploads & Generated Saliency Visualizations
+uploads/
+outputs/
+backend/uploads/*
+backend/outputs/*
+!backend/uploads/.gitkeep
+!backend/outputs/.gitkeep
+
+# Heavy ML Models & Binary Weights
+*.keras
+*.h5
+*.hdf5
+*.pb
+*.tflite
+*.onnx
+artifacts/*.keras
+artifacts/*.h5
+ml/models/*.keras
+ml/models/*.h5
+
+# Essential Metadata & Schema Files (MUST BE VERSION CONTROLLED)
+!artifacts/.gitkeep
+!artifacts/README.md
+!artifacts/class_names.json
+!artifacts/efficientnet_b0_metadata.json
+!artifacts/class_names.example.json
+!artifacts/model_metadata.example.json
+
+# Logs, Scratch, and Temporary Directories
+scratch/
+tmp/
+*.log
+.keras_cache/
+.matplotlib_cache/
+
+# Backup Files & Historical README Snapshots (Never commit backups)
+*.bak
+*.bak_*
+README*.bak*
+README_before_*.md
+
+# Jupyter Notebook Checkpoints
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+
+# IDE, Editor & OS Artifacts
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

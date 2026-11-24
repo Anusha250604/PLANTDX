@@ -1,0 +1,76 @@
+flowchart TB
+    subgraph ClientTier["CLIENT TIER — React 19.2 + Vite 8.3 SPA"]
+        User(["👤 User / Agronomist"])
+        subgraph FrontendPages["Frontend Routed Pages & Views"]
+            HomePage["Home View (/)<br/>• Hero, ProjectStats<br/>• HowItWorks, Technology"]
+            DiagnosePage["Diagnose View (/diagnose)<br/>• ImageUploader (Drag & Drop)<br/>• Analysis Action Button"]
+            ResultView["Diagnosis Result Panel<br/>• Confidence Score & Top-3 Candidates<br/>• Grad-CAM Viewer (Side-by-Side / Slider)<br/>• Disease Information Guidance"]
+            DashboardPage["Analytics Dashboard (/dashboard)<br/>• Total Diagnoses & Ratios<br/>• Pathogen Distribution Charts"]
+            HistoryPage["History Archive (/history)<br/>• Paginated Predictions Table<br/>• Filter & Detail View"]
+        end
+        ApiClient["Frontend API Client (services/api.js)<br/>Axios HTTP / Multipart Form-Data"]
+    end
+
+    subgraph GatewayTier["GATEWAY TIER — FastAPI 0.110.0 + Uvicorn ASGI"]
+        SecurityMiddleware["Security & Observability Middleware<br/>• CSP, CORS, Frame Guards<br/>• Request Latency Timing"]
+        subgraph RestEndpoints["FastAPI v1 REST Endpoints"]
+            EP_Health["GET /api/v1/health"]
+            EP_Predict["POST /api/v1/predict"]
+            EP_History["GET /api/v1/predictions<br/>GET /api/v1/predictions/{id}"]
+            EP_Dashboard["GET /api/v1/dashboard/stats"]
+            EP_Diseases["GET /api/v1/diseases<br/>GET /api/v1/diseases/{id}"]
+        end
+        subgraph BackendServices["Application Business Services"]
+            ImageValidation["Image Validation & Storage Guard<br/>• MIME verification (image/jpeg, png, webp)<br/>• Deep PIL decoding check<br/>• UUID-based safe storage path"]
+            PredictionService["PredictionService<br/>• Orchestrates inference pipeline<br/>• Extracts crop & disease taxonomies<br/>• Assembles response payload"]
+            DiseaseService["DiseaseService<br/>• Botanical disease profiles<br/>• Symptoms, chemical/organic treatments<br/>• Prevention strategies"]
+            GradCAMService["GradCAMService<br/>• Computes gradients on layer 'top_conv'<br/>• Heatmap upsampling to 224x224<br/>• OpenCV JET colormap overlay blend"]
+            ModelService["ModelService (Singleton)<br/>• Lazy-loads efficientnet_b0.keras<br/>• Validates 38-class softmax output<br/>• Manages class_names.json lookup"]
+        end
+    end
+
+    subgraph MLTier["MACHINE LEARNING & EXPLAINABLE AI (XAI) TIER"]
+        ImagePrep["Preprocessing Pipeline<br/>• Resize to 224x224 RGB<br/>• EfficientNet standard normalization"]
+        Backbone["EfficientNet-B0 Backbone (2.71M Params Frozen)<br/>• 7 MBConv Blocks<br/>• Target Conv Layer: 'top_conv' (7x7x1280)"]
+        Head["Classification Head (1.39M Params Trainable)<br/>• GlobalAveragePooling2D<br/>• Dropout (rate=0.3)<br/>• Dense(38, activation='softmax')"]
+        Artifacts[("Model Artifacts<br/>• efficientnet_b0.keras (28.36 MB)<br/>• class_names.json (38 classes)<br/>• efficientnet_b0_metadata.json")]
+    end
+
+    subgraph PersistenceTier["PERSISTENCE TIER — SQLAlchemy 2.0 + SQLite"]
+        SqlAlchemyEngine["SQLAlchemy 2.0 ORM Engine"]
+        SQLiteDB[("Canonical SQLite Database<br/>plant_disease.db (Canonical Root Database)<br/>• predictions table<br/>• prediction_details table<br/>• disease_information table")]
+    end
+
+    %% User Interaction Flow
+    User -->|Interacts with| FrontendPages
+    FrontendPages --> ApiClient
+    ApiClient -->|HTTP REST Requests| SecurityMiddleware
+    SecurityMiddleware --> RestEndpoints
+
+    %% Endpoint dispatch
+    EP_Predict --> ImageValidation
+    ImageValidation --> PredictionService
+    PredictionService --> ImagePrep
+    ImagePrep --> ModelService
+    ModelService --> Backbone
+    Backbone --> Head
+    Artifacts -.-> ModelService
+    Head -->|Logits & Top Candidate Probabilities| PredictionService
+    PredictionService --> GradCAMService
+    GradCAMService -->|Gradients of top_conv| Backbone
+    GradCAMService -->|Overlaid JET PNG| PredictionService
+
+    EP_Diseases --> DiseaseService
+    EP_History --> PredictionService
+    EP_Dashboard --> PredictionService
+
+    %% Database persistence
+    PredictionService --> SqlAlchemyEngine
+    DiseaseService --> SqlAlchemyEngine
+    SqlAlchemyEngine --> SQLiteDB
+
+    %% Response Flow
+    PredictionService -->|Diagnosis, Grad-CAM URL, Confidence| EP_Predict
+    EP_Predict -->|JSON Response| ApiClient
+    ApiClient -->|Updates UI State| ResultView
+
