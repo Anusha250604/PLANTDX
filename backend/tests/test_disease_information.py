@@ -38,17 +38,20 @@ def get_sample_leaf_path() -> Path:
     sample_candidates = [
         Path("ml/data/raw/Tomato___Early_blight/sample_leaf_01.jpg"),
         Path("data/plantvillage/raw/Tomato___Early_blight/0012b9d2-2130-4a06-a834-b1f3af34f57e___RS_Erly.B 8389.JPG"),
+        settings.PROJECT_ROOT / "artifacts" / "gradcam" / "examples" / "example_01_original.png",
+        Path("artifacts/gradcam/examples/example_01_original.png"),
     ]
     for p in sample_candidates:
         if p.exists():
             return p
-    found = list(Path("data/plantvillage").rglob("*.JPG"))
-    if found:
-        return found[0]
-    found_png = list(Path("data/plantvillage").rglob("*.png"))
-    if found_png:
-        return found_png[0]
-    raise FileNotFoundError("No sample image found in data/plantvillage")
+    if Path("data/plantvillage").exists():
+        found = list(Path("data/plantvillage").rglob("*.JPG"))
+        if found:
+            return found[0]
+        found_png = list(Path("data/plantvillage").rglob("*.png"))
+        if found_png:
+            return found_png[0]
+    raise FileNotFoundError("No sample leaf image found in data/plantvillage or artifacts/gradcam/examples")
 
 
 # 1. List diseases
@@ -270,12 +273,17 @@ def test_idempotent_seeding(db_session):
 
 
 # 12. Prediction-to-disease lookup
+@pytest.mark.skipif(
+    not settings.get_resolved_path(settings.MODEL_PATH).exists(),
+    reason="Requires trained model artifact artifacts/efficientnet_b0.keras (excluded from Git in CI)",
+)
 def test_prediction_to_disease_lookup(client):
     sample_img_path = get_sample_leaf_path()
+    mime = "image/png" if sample_img_path.suffix.lower() == ".png" else "image/jpeg"
     with open(sample_img_path, "rb") as f:
         response = client.post(
             "/api/v1/predict",
-            files={"image": ("sample_leaf.jpg", f, "image/jpeg")},
+            files={"image": (sample_img_path.name, f, mime)},
         )
 
     assert response.status_code == 200
@@ -298,6 +306,9 @@ def test_prediction_to_disease_lookup(client):
     assert "general_management" in disease_info or "management" in disease_info
     assert "prevention" in disease_info
     assert "source" in disease_info
+
+    if "prediction_id" in pred:
+        client.delete(f"/api/v1/predictions/{pred['prediction_id']}")
 
 
 # 13. Invalid disease ID

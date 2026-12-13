@@ -84,6 +84,13 @@ def test_collision_disambiguation_logic():
     assert disambiguated != clean1
 
 
+_PLANTDOC_EVAL_SKIP = pytest.mark.skipif(
+    not (default_config.PLANTDOC_EVALUATION / "plantdoc_metrics.json").exists(),
+    reason="Local PlantDoc evaluation artifacts (data/plantdoc/evaluation) are excluded from Git in CI",
+)
+
+
+@_PLANTDOC_EVAL_SKIP
 def test_plantdoc_recovery_report_exists():
     """Verifies that the recovery report exists and reflects the recovered git objects."""
     report_json_path = default_config.PLANTDOC_EVALUATION / "plantdoc_recovery_report.json"
@@ -104,6 +111,7 @@ def test_plantdoc_recovery_report_exists():
     assert data["source_commit"] == "5467f6012d78d1c446145d5f582da6096f852ae8"
 
 
+@_PLANTDOC_EVAL_SKIP
 def test_plantdoc_dataset_statistics_and_report():
     """Verifies calculated PlantDoc dataset statistics."""
     stats_json_path = default_config.PLANTDOC_EVALUATION / "plantdoc_dataset_statistics.json"
@@ -150,6 +158,25 @@ def test_image_validation_function(tmp_path):
     assert is_val is False
 
 
+def test_plantdoc_static_class_mapping_rules():
+    """Verifies static 28-class PlantDoc -> 38-class PlantVillage mapping targets cleanly."""
+    class_names_path = default_config.ARTIFACTS_DIR / default_config.CLASS_NAMES_FILENAME
+    assert class_names_path.exists()
+
+    with open(class_names_path, "r", encoding="utf-8") as f:
+        pv_meta = json.load(f)
+    pv_classes = pv_meta.get("classes", [])
+
+    assert len(pv_classes) == 38
+    assert len(PLANTDOC_TO_PLANTVILLAGE_MAPPING) == 28
+    for pd_cls, map_info in PLANTDOC_TO_PLANTVILLAGE_MAPPING.items():
+        mapped_pv = map_info["plantvillage_class"]
+        assert mapped_pv in pv_classes, f"Static mapping target '{mapped_pv}' for '{pd_cls}' not in 38 classes"
+        assert map_info["mapping_status"] in ("manual_verified", "exact", "normalized")
+        assert len(map_info["mapping_reason"]) > 0
+
+
+@_PLANTDOC_EVAL_SKIP
 def test_class_mapping_integrity():
     """Verifies that all 28 PlantDoc classes map to valid PlantVillage classes."""
     class_names_path = default_config.ARTIFACTS_DIR / default_config.CLASS_NAMES_FILENAME
@@ -175,6 +202,7 @@ def test_class_mapping_integrity():
         assert len(map_info["mapping_reason"]) > 0
 
 
+@_PLANTDOC_EVAL_SKIP
 def test_plantdoc_manifest_schema():
     """Verifies that plantdoc_manifest.csv contains valid entries and correct columns."""
     manifest_path = default_config.PLANTDOC_EVALUATION / "plantdoc_manifest.csv"
@@ -217,6 +245,7 @@ def test_preprocessing_tensor_properties(tmp_path):
     assert err is None
 
 
+@_PLANTDOC_EVAL_SKIP
 def test_plantdoc_predictions_file():
     """Verifies structure and values of plantdoc_predictions.csv."""
     pred_path = default_config.PLANTDOC_EVALUATION / "plantdoc_predictions.csv"
@@ -245,6 +274,7 @@ def test_plantdoc_predictions_file():
     assert df["is_correct"].dtype == bool or set(df["is_correct"].unique()).issubset({True, False, 0, 1})
 
 
+@_PLANTDOC_EVAL_SKIP
 def test_plantdoc_metrics_and_classification_report():
     """Verifies calculated PlantDoc metrics and classification report."""
     metrics_path = default_config.PLANTDOC_EVALUATION / "plantdoc_metrics.json"
@@ -272,6 +302,7 @@ def test_plantdoc_metrics_and_classification_report():
     assert {"class_name", "precision", "recall", "f1_score", "support"}.issubset(set(report_df.columns))
 
 
+@_PLANTDOC_EVAL_SKIP
 def test_plantdoc_visualizations_and_gradcam():
     """Verifies that evaluation plots and Grad-CAM artifacts exist and are non-empty."""
     plots_dir = default_config.PLANTDOC_EVALUATION / "plots"
@@ -297,6 +328,7 @@ def test_plantdoc_visualizations_and_gradcam():
     assert len(gc_data) >= 8
 
 
+@_PLANTDOC_EVAL_SKIP
 def test_final_evaluation_report_content():
     """Verifies that PHASE_9_PLANTDOC_EVALUATION_REPORT.md contains all required sections."""
     report_md_path = default_config.PLANTDOC_EVALUATION / "PHASE_9_PLANTDOC_EVALUATION_REPORT.md"

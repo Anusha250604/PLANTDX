@@ -7,6 +7,11 @@ from app.services.model_service import ModelService
 from app.db.database import init_db, get_db
 
 
+pytestmark = pytest.mark.skipif(
+    not settings.get_resolved_path(settings.MODEL_PATH).exists(),
+    reason="Requires trained model artifact artifacts/efficientnet_b0.keras (excluded from Git in CI)",
+)
+
 
 @pytest.fixture(scope="module", autouse=True)
 def ensure_db():
@@ -20,15 +25,20 @@ def ensure_db():
 
 
 def get_sample_image_path() -> Path:
-    p1 = Path("ml/data/raw/Tomato___Early_blight/sample_leaf_01.jpg")
-    if p1.exists():
-        return p1
-    p2 = Path("data/plantvillage/raw/Tomato___Early_blight/0012b9d2-2130-4a06-a834-b1f3af34f57e___RS_Erly.B 8389.JPG")
-    if p2.exists():
-        return p2
-    imgs = list(Path("data/plantvillage").rglob("*.JPG"))
-    assert len(imgs) > 0, "PlantVillage sample leaf image must exist"
-    return imgs[0]
+    candidates = [
+        Path("ml/data/raw/Tomato___Early_blight/sample_leaf_01.jpg"),
+        Path("data/plantvillage/raw/Tomato___Early_blight/0012b9d2-2130-4a06-a834-b1f3af34f57e___RS_Erly.B 8389.JPG"),
+        settings.PROJECT_ROOT / "artifacts" / "gradcam" / "examples" / "example_01_original.png",
+        Path("artifacts/gradcam/examples/example_01_original.png"),
+    ]
+    for p in candidates:
+        if p.exists():
+            return p
+    if Path("data/plantvillage").exists():
+        imgs = list(Path("data/plantvillage").rglob("*.JPG"))
+        if imgs:
+            return imgs[0]
+    raise AssertionError("PlantVillage sample leaf image or committed example artifact must exist")
 
 
 def test_live_model_loaded():
@@ -47,6 +57,7 @@ def test_live_health_endpoint():
         data = response.json()
         assert data["status"] == "ok"
         assert data["model_loaded"] is True
+        assert data["database_connected"] is True
         assert data["details"]["classes_count"] == 38
         assert data["details"]["configured_target_conv_layer"] == "top_conv"
 
@@ -54,12 +65,13 @@ def test_live_health_endpoint():
 def test_live_prediction_endpoint():
     sample_img_path = get_sample_image_path()
     assert sample_img_path.exists(), "Sample leaf image must exist"
+    mime = "image/png" if sample_img_path.suffix.lower() == ".png" else "image/jpeg"
 
     with TestClient(app) as client:
         with open(sample_img_path, "rb") as f:
             response = client.post(
                 "/api/v1/predict",
-                files={"image": ("sample_leaf_01.jpg", f, "image/jpeg")},
+                files={"image": (sample_img_path.name, f, mime)},
             )
 
         assert response.status_code == 200

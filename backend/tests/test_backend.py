@@ -57,12 +57,19 @@ def test_root_endpoint(client):
 
 
 def test_health_endpoint(client):
+    model_exists = settings.get_resolved_path(settings.MODEL_PATH).exists()
     response = client.get("/api/v1/health")
     assert response.status_code == 200
     data = response.json()
-    assert data["status"] == "ok"
-    assert "model_loaded" in data
-    assert data["details"]["classes_count"] == 38
+    assert data["database_connected"] is True
+    if model_exists:
+        assert data["status"] == "ok"
+        assert data["model_loaded"] is True
+        assert data["details"]["classes_count"] == 38
+    else:
+        assert data["status"] == "degraded"
+        assert data["model_loaded"] is False
+        assert data["details"]["classes_count"] == 0
 
 
 def test_diseases_catalog(client):
@@ -93,6 +100,9 @@ def test_predict_without_trained_model(client, monkeypatch):
     service = ModelService.get_instance()
     monkeypatch.setattr(service, "is_loaded", lambda: False)
 
+    upload_dir = settings.get_resolved_path(settings.UPLOAD_DIR)
+    existing_uploads = set(upload_dir.glob("*")) if upload_dir.exists() else set()
+
     img = Image.new("RGB", (100, 100), color=(73, 109, 137))
     img_byte_arr = io.BytesIO()
     img.save(img_byte_arr, format="JPEG")
@@ -107,6 +117,9 @@ def test_predict_without_trained_model(client, monkeypatch):
     assert data["success"] is False
     assert "Model is not available" in data["error"]["message"]
 
+    current_uploads = set(upload_dir.glob("*")) if upload_dir.exists() else set()
+    assert current_uploads == existing_uploads
+
 
 def test_predict_invalid_file_extension(client):
     file_content = b"Not an image"
@@ -114,7 +127,7 @@ def test_predict_invalid_file_extension(client):
         "/api/v1/predict",
         files={"image": ("test.txt", file_content, "text/plain")},
     )
-    assert response.status_code in [400, 503]
+    assert response.status_code == 400
 
 
 def test_dashboard_stats(client):

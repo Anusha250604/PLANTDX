@@ -63,11 +63,15 @@ def create_in_memory_image(
 # PART 3: IMAGE VALIDATION TESTS
 # ============================================================================
 
-def test_image_validation_valid_formats_and_modes(client):
-    """Verify JPEG, PNG, WEBP, and varied color modes / aspect ratios are processed cleanly."""
+def test_image_validation_valid_formats_and_modes(client, tmp_path):
+    """Verify JPEG, PNG, WEBP, and varied color modes / aspect ratios validate and preprocess cleanly."""
+    import asyncio
+    from starlette.datastructures import UploadFile, Headers
+    from app.utils.file_utils import validate_and_save_upload
+
     model_service = ModelService.get_instance()
-    if not model_service.is_loaded():
-        pytest.skip("Model not loaded in test environment.")
+    upload_dir = settings.get_resolved_path(settings.UPLOAD_DIR)
+    before_uploads = set(upload_dir.glob("*")) if upload_dir.exists() else set()
 
     variations = [
         ("RGB Normal JPEG", "JPEG", (224, 224), "RGB", "test_normal.jpg"),
@@ -83,14 +87,133 @@ def test_image_validation_valid_formats_and_modes(client):
         buf = create_in_memory_image(format=fmt, size=size, mode=mode)
         ext = Path(filename).suffix.lower()
         mime = "image/png" if ext == ".png" else "image/webp" if ext == ".webp" else "image/jpeg"
+
+        # 1. Verify upload validation + preprocessing directly without requiring trained model weights
+        upload_obj = UploadFile(
+            file=io.BytesIO(buf.getvalue()),
+            filename=filename,
+            headers=Headers({"content-type": mime}),
+        )
+        safe_dir = tmp_path / "format_uploads"
+        _, saved_path, size_bytes, pil_img = asyncio.run(validate_and_save_upload(upload_obj, safe_dir))
+        try:
+            assert size_bytes > 0, f"Zero bytes saved for {label}"
+            assert pil_img.mode == "RGB", f"Expected RGB conversion for {label}"
+            tensor = model_service.preprocess_image(pil_img)
+            assert tensor.shape == (1, 224, 224, 3), f"Unexpected preprocessed shape for {label}"
+            assert str(tensor.dtype) == "float32"
+        finally:
+            if saved_path.exists():
+                saved_path.unlink()
+
+        # 2. Verify HTTP endpoint accepts all valid formats/modes through upload validation
+        buf.seek(0)
         res = client.post("/api/v1/predict", files={"file": (filename, buf, mime)})
-        assert res.status_code == 200, f"Failed for {label}: {res.text}"
-        data = res.json()
-        assert data["success"] is True
-        assert "predicted_class" in data["data"]
-        # Cleanup created prediction
-        pred_id = data["data"]["prediction_id"]
-        client.delete(f"/api/v1/predictions/{pred_id}")
+        if model_service.is_loaded():
+            assert res.status_code == 200, f"Failed for {label}: {res.text}"
+            data = res.json()
+            assert data["success"] is True
+            assert "predicted_class" in data["data"]
+            pred_id = data["data"]["prediction_id"]
+            client.delete(f"/api/v1/predictions/{pred_id}")
+        else:
+            assert res.status_code == 503, f"Expected model-unavailable 503 after validation for {label}, got {res.status_code}: {res.text}"
+            assert "Model is not available" in res.json()["error"]["message"]
+
+    after_uploads = set(upload_dir.glob("*")) if upload_dir.exists() else set()
+    assert after_uploads == before_uploads
+
+
+def test_image_validation_and_preprocessing_all_formats_isolated():
+    """Verify valid JPEG, PNG, WEBP, color modes, and geometries validate and preprocess cleanly without model artifact."""
+    from app.utils.image_utils import validate_image_file, preprocess_image_for_model
+
+    variations = [
+        ("RGB Normal JPEG", "JPEG", (224, 224), "RGB"),
+        ("RGBA PNG Transparency", "PNG", (224, 224), "RGBA"),
+        ("Grayscale L Mode", "JPEG", (224, 224), "L"),
+        ("Landscape Geometry", "JPEG", (450, 150), "RGB"),
+        ("Portrait Geometry", "JPEG", (120, 380), "RGB"),
+        ("Ultra-small 16x16", "PNG", (16, 16), "RGB"),
+        ("WEBP Format", "WEBP", (224, 224), "RGB"),
+    ]
+
+    for label, fmt, size, mode in variations:
+        buf = create_in_memory_image(format=fmt, size=size, mode=mode)
+        pil_img = validate_image_file(buf)
+        assert pil_img.mode == "RGB", f"Expected RGB mode for {label}"
+        tensor = preprocess_image_for_model(pil_img, target_size=(224, 224))
+        assert tensor.shape == (1, 224, 224, 3), f"Unexpected tensor shape for {label}"
+        assert str(tensor.dtype) == "float32"
+
+
+def test_validation_and_cleanup_when_model_unavailable(client, monkeypatch):
+    """Verify upload validation executes before model availability check and cleans up rejected files."""
+    from app.core.config import settings as app_settings
+
+    model_service = ModelService.get_instance()
+    monkeypatch.setattr(model_service, "is_loaded", lambda: False)
+
+    upload_dir = app_settings.get_resolved_path(app_settings.UPLOAD_DIR)
+    before_uploads = set(upload_dir.glob("*")) if upload_dir.exists() else set()
+
+    # 1. Invalid extension -> 400
+    res_ext = client.post("/api/v1/predict", files={"file": ("doc.txt", io.BytesIO(b"text"), "text/plain")})
+    assert res_ext.status_code == 400
+
+    # 2. Empty file -> 400
+    res_empty = client.post("/api/v1/predict", files={"file": ("empty.jpg", io.BytesIO(b""), "image/jpeg")})
+    assert res_empty.status_code == 400
+
+    # 3. Corrupted image -> 400
+    res_corrupt = client.post("/api/v1/predict", files={"file": ("broken.jpg", io.BytesIO(b"\xFF\xD8bad"), "image/jpeg")})
+    assert res_corrupt.status_code == 400
+
+    # 4. MIME spoofing -> 400
+    valid_buf = create_in_memory_image(format="JPEG", size=(64, 64), mode="RGB")
+    res_mime = client.post("/api/v1/predict", files={"file": ("leaf.jpg", valid_buf, "text/html")})
+    assert res_mime.status_code == 400
+
+    # 5. Oversized upload -> 413
+    monkeypatch.setattr(app_settings, "MAX_UPLOAD_SIZE_MB", 0.001)
+    res_big = client.post("/api/v1/predict", files={"file": ("big.jpg", io.BytesIO(b"X" * 5120), "image/jpeg")})
+    assert res_big.status_code == 413
+    monkeypatch.setattr(app_settings, "MAX_UPLOAD_SIZE_MB", 10)
+
+    # 6. Valid image -> 503 and no orphaned upload left on disk
+    valid_buf2 = create_in_memory_image(format="JPEG", size=(100, 100), mode="RGB")
+    res_valid = client.post("/api/v1/predict", files={"file": ("valid_leaf.jpg", valid_buf2, "image/jpeg")})
+    assert res_valid.status_code == 503
+    assert "Model is not available" in res_valid.json()["error"]["message"]
+
+    after_uploads = set(upload_dir.glob("*")) if upload_dir.exists() else set()
+    assert after_uploads == before_uploads
+
+
+def test_cleanup_after_failed_inference(client, monkeypatch):
+    """Verify failed inference cleans up uploaded/output files and rolls back database changes."""
+    model_service = ModelService.get_instance()
+    monkeypatch.setattr(model_service, "is_loaded", lambda: True)
+    monkeypatch.setattr(model_service, "predict", lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("Simulated inference crash")))
+
+    upload_dir = settings.get_resolved_path(settings.UPLOAD_DIR)
+    output_dir = settings.get_resolved_path(settings.OUTPUT_DIR)
+    before_uploads = set(upload_dir.glob("*")) if upload_dir.exists() else set()
+    before_outputs = set(output_dir.rglob("*")) if output_dir.exists() else set()
+    with SessionLocal() as db:
+        before_count = db.query(Prediction).count()
+
+    valid_buf = create_in_memory_image(format="JPEG", size=(100, 100), mode="RGB")
+    res = client.post("/api/v1/predict", files={"file": ("crash_leaf.jpg", valid_buf, "image/jpeg")})
+    assert res.status_code == 500
+    assert "Inference pipeline execution error" in res.json()["error"]["message"]
+
+    after_uploads = set(upload_dir.glob("*")) if upload_dir.exists() else set()
+    after_outputs = set(output_dir.rglob("*")) if output_dir.exists() else set()
+    assert after_uploads == before_uploads
+    assert after_outputs == before_outputs
+    with SessionLocal() as db:
+        assert db.query(Prediction).count() == before_count
 
 
 def test_image_validation_invalid_extensions(client):
@@ -156,14 +279,22 @@ def test_image_validation_oversized_payload(client, monkeypatch):
 # ============================================================================
 
 def test_api_root_and_health(client):
-    """Verify root and health endpoints return standard status."""
+    """Verify root and health endpoints return accurate operational status."""
     res_root = client.get("/")
     assert res_root.status_code == 200
     assert res_root.json()["status"] == "online"
 
+    model_exists = settings.get_resolved_path(settings.MODEL_PATH).exists()
     res_health = client.get("/api/v1/health")
     assert res_health.status_code == 200
-    assert res_health.json()["status"] == "ok"
+    health_data = res_health.json()
+    assert health_data["database_connected"] is True
+    if model_exists:
+        assert health_data["status"] == "ok"
+        assert health_data["model_loaded"] is True
+    else:
+        assert health_data["status"] == "degraded"
+        assert health_data["model_loaded"] is False
 
 
 def test_api_diseases_endpoints_edge_cases(client):
@@ -254,6 +385,8 @@ def test_api_predictions_pagination_and_query_validation(client):
 
 def get_real_test_image(class_folder: str) -> Path:
     """Find a real test specimen from data/plantvillage/splits/test/."""
+    if not ModelService.get_instance().is_loaded():
+        pytest.skip("Trained model artifact not loaded in test environment.")
     target_dir = Path("data/plantvillage/splits/test") / class_folder
     if target_dir.exists():
         files = list(target_dir.glob("*.JPG")) or list(target_dir.glob("*.jpg"))
@@ -393,45 +526,105 @@ def test_consecutive_multi_crop_predictions(client):
 # ============================================================================
 
 def test_database_cascading_deletion_and_dashboard_recalculation(client):
-    """Verify prediction deletion cascades, purges files, and decrements dashboard stats."""
-    # 1. Baseline stats
-    base_stats = client.get("/api/v1/dashboard/stats").json()["data"]
-    initial_total = base_stats["total_predictions"]
+    """
+    Verify prediction deletion cascades to prediction_details, purges physical image
+    and Grad-CAM files on disk, and recalculates dashboard statistics using an isolated
+    temporary database without requiring the trained ML model artifact.
+    """
+    import uuid
 
-    # 2. Ingest test prediction
-    img_path = get_real_test_image("Tomato___Early_blight")
-    with open(img_path, "rb") as f:
-        file_bytes = f.read()
+    upload_dir = settings.get_resolved_path(settings.UPLOAD_DIR)
+    output_dir = settings.get_resolved_path(settings.OUTPUT_DIR)
+    gradcam_dir = output_dir / "gradcam"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    gradcam_dir.mkdir(parents=True, exist_ok=True)
 
-    res = client.post(
-        "/api/v1/predict",
-        files={"file": ("temp_lifecycle.jpg", io.BytesIO(file_bytes), "image/jpeg")},
-    )
-    assert res.status_code == 200
-    pred_data = res.json()["data"]
-    pred_id = pred_data["prediction_id"]
+    token = uuid.uuid4().hex[:8]
+    test_upload_file = upload_dir / f"temp_cascade_{token}.jpg"
+    test_gradcam_file = gradcam_dir / f"gradcam_cascade_{token}.jpg"
+    test_upload_file.write_bytes(create_in_memory_image(format="JPEG", size=(64, 64)).getvalue())
+    test_gradcam_file.write_bytes(create_in_memory_image(format="JPEG", size=(64, 64)).getvalue())
 
-    # 3. Check stats incremented
-    stats_inc = client.get("/api/v1/dashboard/stats").json()["data"]
-    assert stats_inc["total_predictions"] == initial_total + 1
+    img_rel_path = str(test_upload_file.relative_to(settings.BASE_DIR)).replace("\\", "/")
+    gc_rel_path = str(test_gradcam_file.relative_to(settings.BASE_DIR)).replace("\\", "/")
 
-    # 4. Check details endpoint works
-    detail_res = client.get(f"/api/v1/predictions/{pred_id}")
-    assert detail_res.status_code == 200
-    assert detail_res.json()["data"]["prediction"]["prediction_id"] == pred_id
+    pred_id = None
+    try:
+        # 1. Baseline stats & detail count in isolated DB
+        base_stats = client.get("/api/v1/dashboard/stats").json()["data"]
+        initial_total = base_stats["total_predictions"]
+        initial_diseased = base_stats["diseased_count"]
+        with SessionLocal() as db:
+            initial_detail_count = db.query(PredictionDetail).count()
 
-    # 5. Delete prediction
-    del_res = client.delete(f"/api/v1/predictions/{pred_id}")
-    assert del_res.status_code == 200
-    assert del_res.json()["success"] is True
+        # 2. Persist test prediction + detail record directly in isolated DB
+        with SessionLocal() as db:
+            db_pred = Prediction(
+                original_filename=f"temp_cascade_{token}.jpg",
+                image_path=img_rel_path,
+                predicted_class="Tomato___Early_blight",
+                plant_name="Tomato",
+                disease_name="Early Blight",
+                status="Diseased",
+                confidence=0.94,
+            )
+            db.add(db_pred)
+            db.flush()
+            pred_id = db_pred.id
+            db.add(
+                PredictionDetail(
+                    prediction_id=pred_id,
+                    top_predictions_json=json.dumps([
+                        {
+                            "class": "Tomato___Early_blight",
+                            "confidence": 0.94,
+                            "plant": "Tomato",
+                            "disease": "Early Blight",
+                        }
+                    ]),
+                    gradcam_path=gc_rel_path,
+                )
+            )
+            db.commit()
 
-    # 6. Verify second DELETE returns 404
-    repeat_del = client.delete(f"/api/v1/predictions/{pred_id}")
-    assert repeat_del.status_code == 404
+        # 3. Check dashboard stats incremented
+        stats_inc = client.get("/api/v1/dashboard/stats").json()["data"]
+        assert stats_inc["total_predictions"] == initial_total + 1
+        assert stats_inc["diseased_count"] == initial_diseased + 1
+        assert "Early Blight" in stats_inc["disease_distribution"]
 
-    # 7. Verify GET detail returns 404
-    assert client.get(f"/api/v1/predictions/{pred_id}").status_code == 404
+        # 4. Check details endpoint works
+        detail_res = client.get(f"/api/v1/predictions/{pred_id}")
+        assert detail_res.status_code == 200
+        detail_pred = detail_res.json()["data"]["prediction"]
+        assert detail_pred["prediction_id"] == pred_id
+        assert detail_pred["gradcam_available"] is True
 
-    # 8. Verify dashboard returned to baseline total
-    final_stats = client.get("/api/v1/dashboard/stats").json()["data"]
-    assert final_stats["total_predictions"] == initial_total
+        # 5. Delete prediction
+        del_res = client.delete(f"/api/v1/predictions/{pred_id}")
+        assert del_res.status_code == 200
+        assert del_res.json()["success"] is True
+
+        # 6. Verify cascading DB deletion and physical file purge
+        assert not test_upload_file.exists(), "Uploaded image must be purged on prediction delete"
+        assert not test_gradcam_file.exists(), "Grad-CAM file must be purged on prediction delete"
+        with SessionLocal() as db:
+            assert db.query(Prediction).filter(Prediction.id == pred_id).first() is None
+            assert db.query(PredictionDetail).filter(PredictionDetail.prediction_id == pred_id).first() is None
+            assert db.query(PredictionDetail).count() == initial_detail_count
+
+        # 7. Verify second DELETE returns 404
+        repeat_del = client.delete(f"/api/v1/predictions/{pred_id}")
+        assert repeat_del.status_code == 404
+
+        # 8. Verify GET detail returns 404
+        assert client.get(f"/api/v1/predictions/{pred_id}").status_code == 404
+
+        # 9. Verify dashboard returned to baseline total & counts
+        final_stats = client.get("/api/v1/dashboard/stats").json()["data"]
+        assert final_stats["total_predictions"] == initial_total
+        assert final_stats["diseased_count"] == initial_diseased
+    finally:
+        for p in (test_upload_file, test_gradcam_file):
+            if p.exists():
+                p.unlink(missing_ok=True)

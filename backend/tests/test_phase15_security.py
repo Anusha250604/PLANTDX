@@ -8,7 +8,8 @@ from app.main import app
 from app.core.config import settings
 from app.db.database import get_db, SessionLocal
 from app.db.models import Prediction, PredictionDetail, DiseaseInformation
-from app.utils.file_utils import sanitize_client_filename, is_safe_path
+from app.utils.file_utils import sanitize_client_filename, is_safe_path, validate_and_save_upload
+from app.services.model_service import ModelService
 
 
 @pytest.fixture
@@ -63,26 +64,52 @@ def test_is_safe_path_containment(tmp_path):
 
 
 # 3. Upload with malicious filename does not traverse directory
-def test_upload_with_traversal_filename(client):
-    """Verify that file upload with traversal filename is saved safely."""
+def test_upload_with_traversal_filename(client, tmp_path):
+    """Verify that file upload with traversal filename is sanitized, safely contained, and cleaned up."""
+    import asyncio
+    from starlette.datastructures import UploadFile, Headers
+
     img_bytes = create_test_image_bytes("JPEG")
     evil_name = "../../../../traversal_leaf.jpg"
+
+    # Direct verification of upload containment & sanitization (runs regardless of model availability)
+    safe_dir = tmp_path / "isolated_uploads"
+    upload_obj = UploadFile(
+        file=io.BytesIO(img_bytes),
+        filename=evil_name,
+        headers=Headers({"content-type": "image/jpeg"}),
+    )
+    safe_filename, saved_path, _, _ = asyncio.run(validate_and_save_upload(upload_obj, safe_dir))
+    assert ".." not in safe_filename
+    assert saved_path.parent.resolve() == safe_dir.resolve()
+    assert is_safe_path(safe_dir, saved_path) is True
+    assert not (tmp_path / "traversal_leaf.jpg").exists()
+
+    upload_dir = settings.get_resolved_path(settings.UPLOAD_DIR)
+    before_uploads = set(upload_dir.glob("*")) if upload_dir.exists() else set()
+
     response = client.post(
         "/api/v1/predict",
         files={"file": (evil_name, img_bytes, "image/jpeg")},
     )
-    assert response.status_code == 200
-    data = response.json()["data"]
-    # Verify the stored original filename has been sanitized
-    assert ".." not in data["predicted_class"]
-    pred_id = data["prediction_id"]
+    if ModelService.get_instance().is_loaded():
+        assert response.status_code == 200
+        data = response.json()["data"]
+        assert ".." not in data["predicted_class"]
+        pred_id = data["prediction_id"]
 
-    # Verify detail retrieval returns sanitized name
-    detail_res = client.get(f"/api/v1/predictions/{pred_id}")
-    assert detail_res.status_code == 200
+        # Verify detail retrieval returns safely without traversal
+        detail_res = client.get(f"/api/v1/predictions/{pred_id}")
+        assert detail_res.status_code == 200
 
-    # Clean up
-    client.delete(f"/api/v1/predictions/{pred_id}")
+        # Clean up
+        client.delete(f"/api/v1/predictions/{pred_id}")
+    else:
+        assert response.status_code == 503
+        after_uploads = set(upload_dir.glob("*")) if upload_dir.exists() else set()
+        assert after_uploads == before_uploads
+        assert not (settings.BASE_DIR / "traversal_leaf.jpg").exists()
+        assert not (settings.PROJECT_ROOT / "traversal_leaf.jpg").exists()
 
 
 # 4. MIME spoofing & unsupported MIME rejection
