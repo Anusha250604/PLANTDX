@@ -30,24 +30,25 @@ class PredictionService:
         top_k: Optional[int] = None,
     ) -> PredictionResponseData:
         start_total = time.perf_counter()
-        model_service = ModelService.get_instance()
-
-        if not model_service.is_loaded():
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail=(
-                    "Model is not available. Please ensure the model artifact exists at "
-                    f"'{settings.MODEL_PATH}'."
-                )
-            )
-
         upload_dir = settings.get_resolved_path(settings.UPLOAD_DIR)
         output_dir = settings.get_resolved_path(settings.OUTPUT_DIR)
 
-        # 1. Validate and save uploaded file
+        # 1. Validate upload payload (extension, MIME, size, image integrity) before model check
         safe_filename, saved_file_path, file_size, pil_img = await validate_and_save_upload(file, upload_dir)
 
+        committed = False
+        gradcam_path: Optional[Path] = None
         try:
+            model_service = ModelService.get_instance()
+            if not model_service.is_loaded():
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=(
+                        "Model is not available. Please ensure the model artifact exists at "
+                        f"'{settings.MODEL_PATH}'."
+                    ),
+                )
+
             # 2. Preprocess image
             t0 = time.perf_counter()
             img_array = model_service.preprocess_image(pil_img)
@@ -60,7 +61,6 @@ class PredictionService:
 
             # 4. Generate Grad-CAM visualization
             t2 = time.perf_counter()
-            gradcam_path = None
             try:
                 gradcam_path = model_service.generate_gradcam(
                     original_image_path=saved_file_path,
@@ -133,7 +133,7 @@ class PredictionService:
                     "source_url": None,
                 }
 
-            # 6. Database persistence
+            # 6. Atomic database persistence
             img_rel_path = str(saved_file_path.relative_to(settings.BASE_DIR)).replace("\\", "/")
             db_prediction = Prediction(
                 user_id=user_id,
@@ -146,15 +146,13 @@ class PredictionService:
                 confidence=pred_result["confidence"],
             )
             db.add(db_prediction)
-            db.commit()
-            db.refresh(db_prediction)
+            db.flush()
 
             gradcam_rel_path = None
             gradcam_url = None
             if gradcam_path and gradcam_path.exists():
                 gradcam_rel_path = str(gradcam_path.relative_to(settings.BASE_DIR)).replace("\\", "/")
                 gradcam_url = f"{settings.API_V1_STR}/predictions/{db_prediction.id}/gradcam"
-
 
             db_detail = PredictionDetail(
                 prediction_id=db_prediction.id,
@@ -163,6 +161,8 @@ class PredictionService:
             )
             db.add(db_detail)
             db.commit()
+            committed = True
+            db.refresh(db_prediction)
 
             t_total = (time.perf_counter() - start_total) * 1000.0
 
@@ -208,6 +208,15 @@ class PredictionService:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Inference pipeline execution error: {str(e)}"
             )
+        finally:
+            if not committed:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                for artifact_path in (saved_file_path, gradcam_path):
+                    if artifact_path and artifact_path.exists():
+                        artifact_path.unlink(missing_ok=True)
 
     @staticmethod
     def get_history(
